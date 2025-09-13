@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Shifra - Your Virtual Assistant</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+  body {
+    margin: 0;
+    background: linear-gradient(135deg, #e11969, #000001);
+    font-family: 'Orbitron', sans-serif;
+    color: #51bd48;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  header {
+    font-size: 4rem;
+    font-weight: 700;
+    letter-spacing: 8px;
+    color: #d60fe0;
+    text-shadow: 0 0 15px #f13678;
+    margin-bottom: 40px;
+    user-select: none;
+  }
+  #vfxGif {
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    box-shadow:
+      0 0 25px #9f7aea,
+      inset 0 0 45px #ce11bb,
+      0 0 80px #9f7aeaaa;
+    animation: spin 12s linear infinite;
+    user-select: none;
+  }
+  @keyframes spin {
+    from {transform: rotate(0deg);}
+    to {transform: rotate(360deg);}
+  }
+  #controls {
+    margin-top: 30px;
+    display: flex;
+    gap: 10px;
+    width: 90vw;
+    max-width: 450px;
+    justify-content: center;
+    align-items: center;
+  }
+  #searchInput {
+    flex-grow: 1;
+    padding: 14px 20px;
+    border-radius: 30px;
+    border: none;
+    font-size: 1.1rem;
+    outline: none;
+    box-shadow: inset 0 0 12px #9f7aea;
+    color: #c54366;
+  }
+  #searchInput::placeholder {
+    color: #7b68eeaa;
+  }
+  button {
+    cursor: pointer;
+    border: none;
+    outline: none;
+    border-radius: 60%;
+    background: linear-gradient(135deg, #e4129b, #db1094);
+    color: #f3e8ff;
+    font-size: 2.4rem;
+    padding: 16px;
+    box-shadow:
+      0 0 15px #9f7aea,
+      0 0 30px #7f6ab1;
+    transition: transform 0.3s ease;
+    user-select: none;
+  }
+  button:hover {
+    transform: scale(1.15);
+  }
+  button.listening {
+    animation: pulse-ring 1.8s infinite;
+    box-shadow:
+      0 0 25px #bb86fc,
+      0 0 50px #bb86fc,
+      inset 0 0 60px #bb86fc;
+  }
+  @keyframes pulse-ring {
+    0% {transform: scale(1); opacity: 1;}
+    70% {transform: scale(1.3); opacity: 0;}
+    100% {opacity: 0;}
+  }
+  #loader {
+    display: none;
+    width: 60px;
+    height: 60px;
+    margin-left: 15px;
+    user-select: none;
+  }
+  #responseBubble {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    background: rgba(111, 66, 193, 0.85);
+    padding: 12px 24px;
+    border-radius: 25px;
+    color: #eee;
+    font-size: 1.15rem;
+    box-shadow: 0 0 15px #bb86fcaa;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    user-select: none;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+    z-index: 9999;
+  }
+  #responseBubble.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  footer {
+    color: #6e63b5cc;
+    font-size: 0.9rem;
+    text-align: center;
+    position: fixed;
+    bottom: 8px;
+    width: 100%;
+    user-select: none;
+  }
+  @media (max-width: 480px) {
+    header { font-size: 3rem; margin-bottom: 25px;}
+    #vfxGif { width: 180px; height: 180px; }
+    button { font-size: 2rem; padding: 12px; }
+    #responseBubble { font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+<header>SHIFRA</header>
+
+<img id="vfxGif" src="https://i.gifer.com/logo.gif" alt="VFX animation" />
+
+<div id="controls" role="search">
+  <input
+    type="text"
+    id="searchInput"
+    placeholder="Type command or question..."
+    aria-label="Command or question input"
+  />
+  <button id="searchBtn" aria-label="Search command">🔍</button>
+  <button id="micButton" aria-label="Activate voice command">🎙️</button>
+  <img id="loader" src="https://i.gifer.com/ZZ5H.gif" alt="Listening animation" />
+</div>
+
+<div id="responseBubble" role="alert" aria-live="assertive"></div>
+
+<footer>© 2025 Shifra - Created by Priyanshu Sir</footer>
+
+<script>
+  // Elements
+  const micBtn = document.getElementById('micButton');
+  const loader = document.getElementById('loader');
+  const responseBubble = document.getElementById('responseBubble');
+  const searchInput = document.getElementById('searchInput');
+  const searchBtn = document.getElementById('searchBtn');
+
+  // Speech synthesis setup with female voice preference
+  const synth = window.speechSynthesis;
+  let voice = null;
+
+  function setVoice() {
+    const voices = synth.getVoices();
+    const preferredVoices = [
+      "Google UK English Female",
+      "Microsoft Zira Desktop - English (United States)",
+      "Microsoft Hazel Desktop - English (Great Britain)",
+      "Google US English"
+    ];
+    voice = voices.find(v => preferredVoices.includes(v.name)) || voices.find(v => v.lang.startsWith('en')) || null;
+  }
+  if (speechSynthesis.onvoiceschanged !== undefined) {
+    speechSynthesis.onvoiceschanged = setVoice;
+  }
+  setVoice();
+
+  function speak(text) {
+    if (!voice) setVoice();
+    if (synth.speaking) synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.voice = voice;
+    utter.rate = 1;
+    utter.pitch = 1;
+    synth.speak(utter);
+  }
+
+  // Show text response in bubble with fade
+  function showResponse(text) {
+    responseBubble.textContent = text;
+    responseBubble.classList.add('visible');
+    clearTimeout(responseBubble.hideTimeout);
+    responseBubble.hideTimeout = setTimeout(() => {
+      responseBubble.classList.remove('visible');
+    }, 8000);
+  }
+
+  // Greeting by time (voice only, no text)
+  function greetByTime() {
+    const hour = new Date().getHours();
+    let greetText = "";
+    if (hour < 12) greetText = "Good morning! I am Shifra, your intelligent assistant.";
+    else if (hour < 18) greetText = "Good afternoon! I am Shifra, your intelligent assistant.";
+    else greetText = "Good evening! I am Shifra, your intelligent assistant.";
+    speak(greetText);
+  }
+
+  window.onload = () => {
+    greetByTime();
+  };
+
+  // Speech Recognition Setup
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert("Sorry, your browser does not support speech recognition.");
+  } else {
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.continuous = false;
+
+    function startListening() {
+      recognition.start();
+      micBtn.classList.add('listening');
+      loader.style.display = 'inline';
+      searchBtn.disabled = true;
+      searchInput.disabled = true;
+    }
+
+    micBtn.addEventListener('click', () => {
+      startListening();
+    });
+
+    recognition.onresult = (event) => {
+      micBtn.classList.remove('listening');
+      loader.style.display = 'none';
+      searchBtn.disabled = false;
+      searchInput.disabled = false;
+
+      const transcript = event.results[0][0].transcript.toLowerCase().trim();
+      processCommand(transcript);
+    };
+
+    recognition.onerror = (event) => {
+      micBtn.classList.remove('listening');
+      loader.style.display = 'none';
+      searchBtn.disabled = false;
+      searchInput.disabled = false;
+      const errMsg = "Sorry, I didn't catch that. Please try again.";
+      speak(errMsg);
+      showResponse(errMsg);
+    };
+
+    recognition.onend = () => {
+      micBtn.classList.remove('listening');
+      loader.style.display = 'none';
+      searchBtn.disabled = false;
+      searchInput.disabled = false;
+    };
+  }
+
+  // Process commands and respond
+  function processCommand(text) {
+    if (!text) return;
+
+    // Greetings
+    if (/hello|hi|hey/.test(text)) {
+      const res = "Hello! How can I assist you today?";
+      speak(res);
+      showResponse(res);
+      return;
+    }
+
+    // Creator info
+    if (/who created you|who made you|who is your creator/.test(text)) {
+      const res = "I was created by Priyanshu Sir. I'm here to help you with anything.";
+      speak(res);
+      showResponse(res);
+      return;
+    }
+
+    // Play YouTube song
+    if (/play (.+)/.test(text)) {
+      const song = text.match(/play (.+)/)[1];
+      const res = `Playing ${song} on YouTube.`;
+      speak(res);
+      showResponse(res);
+      window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(song)}`, '_blank');
+      return;
+    }
+
+    // Open common sites
+    if (/open (youtube|google|facebook|twitter|instagram|gmail|wikipedia)/.test(text)) {
+      const site = text.match(/open (youtube|google|facebook|twitter|instagram|gmail|wikipedia)/)[1];
+      let url = "";
+      switch(site) {
+        case 'youtube': url = 'https://www.youtube.com'; break;
+        case 'google': url = 'https://www.google.com'; break;
+        case 'facebook': url = 'https://www.facebook.com'; break;
+        case 'twitter': url = 'https://twitter.com'; break;
+        case 'instagram': url = 'https://www.instagram.com'; break;
+        case 'gmail': url = 'https://mail.google.com'; break;
+        case 'wikipedia': url = 'https://www.wikipedia.org'; break;
+      }
+      const res = `Opening ${site} now.`;
+      speak(res);
+      showResponse(res);
+      window.open(url, '_blank');
+      return;
+    }
+
+    // Open any URL or website
+    if (/open (.+)/.test(text)) {
+      const target = text.match(/open (.+)/)[1].trim();
+      let url = "";
+      if (/^(https?:\/\/)/i.test(target)) {
+        url = target;
+      } else if (target.includes('.')) {
+        url = "https://" + target;
+      } else {
+        url = `https://www.google.com/search?q=${encodeURIComponent(target)}`;
+      }
+      const res = `Opening ${target}.`;
+      speak(res);
+      showResponse(res);
+      window.open(url, '_blank');
+      return;
+    }
+
+    // Fallback to search Google
+    const fallback = "I am searching it for you.";
+    speak(fallback);
+    showResponse(fallback);
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(text)}`, '_blank');
+  }
+
+  // Typed search button
+  searchBtn.addEventListener('click', () => {
+    const query = searchInput.value.trim();
+    if (!query) return;
+    processCommand(query.toLowerCase());
+    searchInput.value = '';
+  });
+
+  // Enter key triggers search
+  searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchBtn.click();
+  });
+</script>
+</body>
